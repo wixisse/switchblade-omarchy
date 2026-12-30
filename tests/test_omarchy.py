@@ -143,60 +143,21 @@ class ProviderTests(unittest.TestCase):
         self.assertIn("theme.picker", {c["data_id"] for c in cmds})
 
 
-class CornerTests(unittest.TestCase):
-    def test_tile_geometry_rounded_vs_sharp(self):
-        S = m.ICON_SIZE * m.SUPERSAMPLE
-        try:
-            m.CORNER_STYLE = "rounded"
-            margin, radius = m.tile_geometry(S)
-            self.assertEqual(margin, 0)
-            self.assertEqual(radius, round(S * 5 / 30))
-            m.CORNER_STYLE = "sharp"
-            margin, radius = m.tile_geometry(S)
-            self.assertGreater(margin, 0)
-            self.assertLess(radius, round(S * 5 / 30) - 20)
-        finally:
-            m.CORNER_STYLE = "rounded"
-
-    def test_detect_omarchy_corners(self):
-        with tempfile.TemporaryDirectory() as td:
-            state = Path(td)
-            toggles = state / "omarchy" / "toggles" / "hypr"
-            toggles.mkdir(parents=True)
-            old_state, old_run = m.STATE_HOME, m.run_bash
-            try:
-                m.STATE_HOME = state
-                m.run_bash = lambda *a, **k: "theme"
-                self.assertEqual(m.detect_omarchy_corners(), "rounded")
-                (toggles / "corners-sharp.lua").write_text("x")
-                self.assertEqual(m.detect_omarchy_corners(), "sharp")
-                self.assertEqual(m.resolve_corners("rounded"), "rounded")
-                self.assertEqual(m.resolve_corners("auto"), "sharp")
-            finally:
-                m.STATE_HOME, m.run_bash = old_state, old_run
-
+class IconTests(unittest.TestCase):
     def test_render_glyph_and_swatch_icons(self):
         from PIL import Image
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "icon.png"
-            old = m.CORNER_STYLE
-            try:
-                for style in ("rounded", "sharp"):
-                    m.CORNER_STYLE = style
-                    m.render_glyph_tile("\U000f0e0c", (190, 128, 255), False, out)
-                    im = Image.open(out)
-                    self.assertEqual(im.size, (128, 128))
-                    self.assertEqual(im.mode, "RGBA")
-                    # Corner pixel stays transparent; centre is opaque.
-                    self.assertEqual(im.getpixel((0, 0))[3], 0)
-                    self.assertGreater(im.getpixel((64, 64))[3], 0)
-                m.render_theme_swatch({"background": "#1f1f1c", "foreground": "#d9d6cb", "accent": "#7f9fc2", "red": "#d0705d", "green": "#7fa07a", "blue": "#7f9fc2"}, (255, 190, 92), out)
-                im = Image.open(out)
-                self.assertEqual(im.size, (128, 128))
-                self.assertGreater(im.getpixel((64, 64))[3], 0)
-            finally:
-                m.CORNER_STYLE = old
-
+            m.render_glyph_tile("\U000f0e0c", (190, 128, 255), False, out)
+            im = Image.open(out)
+            self.assertEqual(im.size, (128, 128))
+            self.assertEqual(im.mode, "RGBA")
+            self.assertEqual(im.getpixel((0, 0))[3], 0)
+            self.assertGreater(im.getpixel((64, 64))[3], 0)
+            m.render_theme_swatch({"background": "#1f1f1c", "foreground": "#d9d6cb", "accent": "#7f9fc2", "red": "#d0705d", "green": "#7fa07a", "blue": "#7f9fc2"}, (255, 190, 92), out)
+            im = Image.open(out)
+            self.assertEqual(im.size, (128, 128))
+            self.assertGreater(im.getpixel((64, 64))[3], 0)
 
 if __name__ == "__main__":
     unittest.main()

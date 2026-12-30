@@ -53,9 +53,6 @@ ICON_SIZE = 128
 SUPERSAMPLE = 4
 FALLBACK_FONT = "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf"
 DEFAULT_GLYPH = "\U000f03a7"
-# "rounded" follows Switchblade's normal tile radius (5 pt on a 30 pt tile);
-# "sharp" follows Omarchy's sharp corners (about 2 pt on a 30 pt tile).
-CORNER_STYLE = "rounded"
 
 # Category accent colours (RGB) for the tile tint.
 TINTS = {
@@ -301,35 +298,6 @@ def display_name(slug: str) -> str:
     return re.sub(r"(^|-)([a-z])", lambda m: m.group(1) + m.group(2).upper(),
                   str(slug)).replace("-", " ")
 
-
-def detect_omarchy_corners() -> str:
-    """Return "sharp" when Omarchy's corner toggle is sharp, otherwise "rounded"."""
-    toggles = STATE_HOME / "omarchy" / "toggles" / "hypr"
-    if (toggles / "corners-sharp.lua").is_file():
-        return "sharp"
-    if (toggles / "corners-rounded.lua").is_file():
-        return "rounded"
-    out = run_bash("omarchy-hyprland-corners 2>/dev/null").strip().lower()
-    return "sharp" if out == "sharp" else "rounded"
-
-
-def resolve_corners(choice: str | None) -> str:
-    if choice in ("sharp", "rounded"):
-        return choice
-    return detect_omarchy_corners()
-
-
-def tile_geometry(S: int) -> tuple[int, int]:
-    """(margin, radius) in canvas pixels for the active corner look.
-
-    Switchblade clips script thumbnails at a fixed 5 pt radius on a 30 pt tile
-    (1/6 of the side). Rounded matches that exactly. Sharp draws the tile at
-    Omarchy's ~2 pt radius inside an 8/128 inset so the fixed outer clip only
-    touches the transparent margin and the visible corners stay sharp.
-    """
-    if CORNER_STYLE == "sharp":
-        return round(S * 7 / 128), round(S * 2 / 30)
-    return 0, round(S * 5 / 30)
 
 
 # ---------------------------------------------------------------------------
@@ -660,7 +628,8 @@ def parse_hex(value: str) -> tuple[int, int, int] | None:
 
 def base_tile(tint: tuple[int, int, int], light: bool) -> tuple[Image.Image, int, int, int]:
     S = ICON_SIZE * SUPERSAMPLE
-    margin, radius = tile_geometry(S)
+    margin = 2 * SUPERSAMPLE
+    radius = 27 * SUPERSAMPLE
     if light:
         top = mix((250, 252, 251), tint, 0.20)
         bottom = mix((232, 237, 235), tint, 0.14)
@@ -708,7 +677,7 @@ def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_p
     draw = ImageDraw.Draw(tile)
     glyph = clean_text(glyph)
     font_path, is_color = font_for_glyph(glyph)
-    box = int((68 if CORNER_STYLE == "sharp" else 74) * SUPERSAMPLE)
+    box = int(74 * SUPERSAMPLE)
     if is_color:
         font = load_font(font_path, 109)
         tmp = Image.new("RGBA", (220, 220), (0, 0, 0, 0))
@@ -779,7 +748,8 @@ def load_theme_colors(path: Path | None) -> dict[str, str]:
 def render_theme_swatch(colors: dict[str, str], tint: tuple[int, int, int], out_path: Path) -> None:
     """Rounded tile showing the theme's actual palette: background, accent and color strip."""
     S = ICON_SIZE * SUPERSAMPLE
-    margin, radius = tile_geometry(S)
+    margin = 2 * SUPERSAMPLE
+    radius = 27 * SUPERSAMPLE
     bg = parse_hex(colors.get("background", "")) or mix((32, 36, 35), tint, 0.25)
     bg2 = parse_hex(colors.get("dark_background", "")) or mix(bg, (0, 0, 0), 0.28)
     fg = parse_hex(colors.get("foreground", "")) or (235, 242, 238)
@@ -931,7 +901,6 @@ def write_script(cmd: dict, icon_pair: tuple[str, str] | None, single_icon: str 
 
 
 def generate() -> dict:
-    global CORNER_STYLE
     menu = load_menu()
     if not menu:
         sys.exit("Omarchy menu is empty; nothing to generate")
@@ -1036,7 +1005,6 @@ def generate() -> dict:
 
     meta = {
         "version": VERSION,
-        "corners": CORNER_STYLE,
         "generated_at": int(time.time()),
         "commands": len(commands),
         "menu_entries": len(menu),
@@ -1076,14 +1044,10 @@ def reload_scripts_if_running() -> bool:
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
-    global CORNER_STYLE
-    CORNER_STYLE = resolve_corners(getattr(args, "corners", "auto"))
     meta = generate()
     for pack, counts in meta["packs"].items():
         print(f"{pack}: {counts['actions']} actions, {counts['menus']} menu routes")
     print(f"Generated {meta['commands']} Switchblade commands and icons in {DATA_DIR}.")
-    label = "sharp (~2 pt corners, Omarchy sharp style)" if CORNER_STYLE == "sharp" else "rounded (Switchblade normal corners)"
-    print(f"Corner look: {label}")
     if reload_scripts_if_running():
         print("Reloaded Scripts in the running Switchblade instance.")
     else:
@@ -1105,7 +1069,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             shutil.copy2(exe, link)
             link.chmod(0o755)
     print(f"Installed {link} -> {exe}")
-    rc = cmd_sync(argparse.Namespace(corners=getattr(args, "corners", "auto")))
+    rc = cmd_sync(argparse.Namespace())
     if rc != 0:
         return rc
     print("\nNext: summon Switchblade and search for 'AUR', 'Theme', 'Font', or 'Omarchy Menu'.")
@@ -1180,8 +1144,6 @@ def cmd_doctor(_args: argparse.Namespace) -> int:
     check("Nerd Font available", bool(shutil.which("fc-match")) and bool(run_bash("fc-match -f '%{file}' ':charset=f0e0c'").strip()),
           "glyph fallback via fontconfig")
     check("Pillow available", True, f"Pillow {getattr(Image, '__version__', '?')}")
-    mode = detect_omarchy_corners()
-    print(f"[info] Omarchy corners: {mode} — re-run 'switchblade-omarchy sync' after changing it")
     sw = shutil.which("switchblade")
     check("Switchblade binary", bool(sw), sw or "not on PATH")
     status = switchblade_cmd("ctl", "status")
@@ -1245,12 +1207,8 @@ def main(argv: list[str] | None = None) -> int:
                                      description="Omarchy integration for the Switchblade launcher")
     sub = parser.add_subparsers(dest="cmd")
     p_sync = sub.add_parser("sync", help="regenerate commands and icons")
-    p_sync.add_argument("--corners", choices=["auto", "rounded", "sharp"], default="auto",
-                        help="tile corners: auto follows Omarchy's sharp/rounded setting (default)")
     p_sync.set_defaults(func=cmd_sync)
     p_install = sub.add_parser("install", help="install the CLI and generate commands")
-    p_install.add_argument("--corners", choices=["auto", "rounded", "sharp"], default="auto",
-                           help="tile corners: auto follows Omarchy's sharp/rounded setting (default)")
     p_install.set_defaults(func=cmd_install)
     p_uninstall = sub.add_parser("uninstall", help="remove generated commands and icons")
     p_uninstall.set_defaults(func=cmd_uninstall)
