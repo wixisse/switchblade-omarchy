@@ -29,10 +29,10 @@ Switchblade already provides the rest of omacast's launcher features natively: f
 Requires Switchblade 0.1.19+ on Omarchy (Linux), Python 3 with Pillow (`python-pillow` on Arch) and a Nerd Font (Omarchy ships one).
 
 ```sh
-git clone https://github.com/wixisse/switchblade-omarchy
-cd switchblade-omarchy
-./bin/switchblade-omarchy install
+curl -fsSL https://raw.githubusercontent.com/wixisse/switchblade-omarchy/main/install.sh | sh
 ```
+
+Or from a checkout: `./bin/switchblade-omarchy install`.
 
 `install` links `~/.local/bin/switchblade-omarchy` to this repo, generates commands and icons, and reloads Switchblade's script catalog if Switchblade is running.
 
