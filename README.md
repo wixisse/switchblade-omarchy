@@ -6,6 +6,14 @@ Every Omarchy menu entry becomes a searchable Switchblade command with its own c
 
 > Only Switchblade is modified. Omarchy's menu, config and files are never written.
 
+## Screenshots
+
+![Omarchy icon set](screenshots/icon-grid.png)
+
+![Switchblade search](screenshots/search-theme.png)
+
+![Hermes Desktop search](screenshots/search-hermes.png)
+
 ## Features
 
 | omacast feature | In switchblade-omarchy |
