@@ -104,7 +104,9 @@ row="$(awk -F '\t' -v id="$id" '$1 == id { print; found=1; exit } END { if (!fou
   exit 1
 }
 
-IFS=$'\t' read -r _id _kind label_b64 when_b64 _checked_b64 action_b64 <<< "$row"
+# Bash IFS treats tab as whitespace and collapses empty fields; swap tabs for
+# the non-whitespace unit separator so empty when/checked columns keep their slots.
+IFS=$'\x1f' read -r _id _kind label_b64 when_b64 _checked_b64 action_b64 <<< "${row//$'\t'/$'\x1f'}"
 decode() { printf '%s' "$1" | base64 -d; }
 label="$(decode "$label_b64")"
 when="$(decode "$when_b64")"
