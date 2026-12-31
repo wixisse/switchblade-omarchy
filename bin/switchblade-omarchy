@@ -698,7 +698,7 @@ def finish_tile(tile: Image.Image, out_path: Path) -> None:
 
 def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_path: Path, icon_font: str = "") -> None:
     tile, S, _margin, _radius = base_tile(tint, light)
-    ink = mix((26, 32, 30), tint, 0.28) if light else mix((244, 249, 246), tint, 0.07)
+    ink = mix((18, 24, 21), tint, 0.10) if light else mix((246, 251, 248), tint, 0.04)
     draw = ImageDraw.Draw(tile)
     glyph = clean_text(glyph)
     font_path, is_color = font_for_glyph(glyph, icon_font)
@@ -717,7 +717,17 @@ def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_p
             scale = min(box / crop.width, box / crop.height)
             nw, nh = max(1, int(crop.width * scale)), max(1, int(crop.height * scale))
             crop = crop.resize((nw, nh), Image.Resampling.LANCZOS)
-            tile.alpha_composite(crop, (int((S - nw) / 2), int((S - nh) / 2)))
+            # Keep every glyph in the same high-contrast ink as the vector ones:
+            # coloured emoji (channel dots, flags) were low contrast on tinted tiles.
+            alpha = crop.getchannel("A")
+            shadow = Image.new("RGBA", crop.size, (0, 0, 0, 70))
+            shadow.putalpha(alpha.point(lambda a: a * 70 // 255))
+            colored = Image.new("RGBA", crop.size, (ink[0], ink[1], ink[2], 255))
+            colored.putalpha(alpha)
+            px = int((S - nw) / 2)
+            py = int((S - nh) / 2)
+            tile.alpha_composite(shadow, (px, py + SUPERSAMPLE))
+            tile.alpha_composite(colored, (px, py))
     else:
         size = 96 * SUPERSAMPLE
         while size > 10 * SUPERSAMPLE:
