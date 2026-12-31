@@ -257,12 +257,13 @@ def breadcrumb(node_id: str, menu: dict[str, dict]) -> str:
     return " › ".join(node_label(i, menu) for i in ids)
 
 
-def glyph_for(node_id: str, node: dict, menu: dict[str, dict]) -> str:
+def glyph_and_font_for(node_id: str, node: dict, menu: dict[str, dict]) -> tuple[str, str]:
     for candidate in [node_id] + list(reversed(ancestor_ids(node_id))):
-        glyph = clean_text(menu.get(candidate, {}).get("icon", ""))
+        entry = menu.get(candidate, {})
+        glyph = clean_text(entry.get("icon", ""))
         if glyph:
-            return glyph
-    return DEFAULT_GLYPH
+            return glyph, clean_text(entry.get("iconFont", ""))
+    return DEFAULT_GLYPH, ""
 
 
 def keywords_for(root: str, node_id: str, node: dict, bc: str, extra: list[str] | None = None) -> list[str]:
@@ -351,8 +352,8 @@ def collect_provider_commands(menu: dict[str, dict]) -> list[dict]:
     """Enumerate Omarchy's dynamic menu providers at sync time."""
     cmds: list[dict] = []
 
-    def parent_icon(parent: str) -> str:
-        return glyph_for(parent, menu.get(parent, {}), menu)
+    def parent_icon(parent: str) -> tuple[str, str]:
+        return glyph_and_font_for(parent, menu.get(parent, {}), menu)
 
     def add_rows(parent: str, provider: str, script: str, label_for, action_for,
                  keywords_extra=None, subtitle_suffix_for=None) -> None:
@@ -391,7 +392,8 @@ def collect_provider_commands(menu: dict[str, dict]) -> list[dict]:
                 "checked": "",
                 "pack": f"omarchy-{slugify(root)}",
                 "tint_key": root,
-                "glyph": parent_icon(parent),
+                "glyph": parent_icon(parent)[0],
+                "icon_font": parent_icon(parent)[1],
                 "confirm": False,
             })
 
@@ -473,6 +475,7 @@ def collect_provider_commands(menu: dict[str, dict]) -> list[dict]:
             "pack": "omarchy-setup",
             "tint_key": "setup",
             "glyph": "\U000f040b",
+            "icon_font": "",
             "confirm": False,
         })
     return cmds
@@ -534,7 +537,7 @@ def collect_theme_commands(menu: dict[str, dict]) -> list[dict]:
         })
 
     # The "Switch Theme" picker entry opens Omarchy's own theme picker.
-    glyph = glyph_for("appearance.theme", menu.get("appearance.theme", {}), menu)
+    glyph, glyph_font = glyph_and_font_for("appearance.theme", menu.get("appearance.theme", {}), menu)
     cmds.append({
         "data_id": "theme.picker",
         "slug": "switch-theme",
@@ -550,6 +553,7 @@ def collect_theme_commands(menu: dict[str, dict]) -> list[dict]:
         "pack": "omarchy-themes",
         "tint_key": "themes",
         "glyph": glyph,
+        "icon_font": glyph_font,
         "confirm": False,
     })
     return cmds
@@ -570,6 +574,7 @@ def collect_root_commands() -> list[dict]:
         "pack": "omarchy-menu",
         "tint_key": "menu",
         "glyph": "",
+        "icon_font": "",
         "logo": True,
         "confirm": False,
     }]
@@ -580,10 +585,25 @@ def collect_root_commands() -> list[dict]:
 # ---------------------------------------------------------------------------
 
 _font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
-_font_path_cache: dict[int, tuple[str, bool]] = {}
+_font_path_cache: dict[object, tuple[str, bool]] = {}
 
 
-def font_for_glyph(glyph: str) -> tuple[str, bool]:
+def font_for_glyph(glyph: str, icon_font: str = "") -> tuple[str, bool]:
+    if icon_font:
+        key: object = ("family", icon_font)
+        if key in _font_path_cache:
+            return _font_path_cache[key]
+        path = ""
+        try:
+            path = subprocess.run(["fc-match", "-f", "%{file}", icon_font],
+                                  capture_output=True, text=True, timeout=5).stdout.strip()
+        except Exception:
+            pass
+        if not path or not Path(path).exists():
+            candidate = "/usr/share/fonts/omarchy/omarchy.ttf" if icon_font == "omarchy" else FALLBACK_FONT
+            path = candidate if Path(candidate).exists() else FALLBACK_FONT
+        _font_path_cache[key] = (path, False)
+        return path, False
     cp = ord(glyph[0])
     if cp in _font_path_cache:
         return _font_path_cache[cp]
@@ -676,12 +696,12 @@ def finish_tile(tile: Image.Image, out_path: Path) -> None:
     tile.save(out_path, "PNG", optimize=True)
 
 
-def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_path: Path) -> None:
+def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_path: Path, icon_font: str = "") -> None:
     tile, S, _margin, _radius = base_tile(tint, light)
     ink = mix((26, 32, 30), tint, 0.28) if light else mix((244, 249, 246), tint, 0.07)
     draw = ImageDraw.Draw(tile)
     glyph = clean_text(glyph)
-    font_path, is_color = font_for_glyph(glyph)
+    font_path, is_color = font_for_glyph(glyph, icon_font)
     box = int(74 * SUPERSAMPLE)
     if is_color:
         font = load_font(font_path, 109)
@@ -828,18 +848,19 @@ def icon_meta_path(path: Path) -> str:
 # Generation
 # ---------------------------------------------------------------------------
 
-_icon_cache: dict[tuple[str, str], tuple[str, str]] = {}
+_icon_cache: dict[tuple[str, str, str], tuple[str, str]] = {}
 
 
-def icon_for_glyph(tint_key: str, glyph: str) -> tuple[str, str]:
-    key = (tint_key, glyph_file_stem(glyph))
+def icon_for_glyph(tint_key: str, glyph: str, icon_font: str = "") -> tuple[str, str]:
+    key = (tint_key, glyph_file_stem(glyph), icon_font)
     if key not in _icon_cache:
         tint = TINTS.get(tint_key, DEFAULT_TINT)
-        stem = f"{tint_key}-{glyph_file_stem(glyph)}"
+        suffix = f"-{slugify(icon_font)}" if icon_font else ""
+        stem = f"{tint_key}-{glyph_file_stem(glyph)}{suffix}"
         dark = ICONS_DIR / "dark" / f"{stem}.png"
         light = ICONS_DIR / "light" / f"{stem}.png"
-        render_glyph_tile(glyph, tint, False, dark)
-        render_glyph_tile(glyph, tint, True, light)
+        render_glyph_tile(glyph, tint, False, dark, icon_font)
+        render_glyph_tile(glyph, tint, True, light, icon_font)
         _icon_cache[key] = (str(dark), str(light))
     return _icon_cache[key]
 
@@ -873,7 +894,8 @@ def build_commands(menu: dict[str, dict]) -> list[dict]:
             "checked": clean_text(node.get("checked", "")),
             "pack": f"omarchy-{slugify(root)}",
             "tint_key": root,
-            "glyph": glyph_for(node_id, node, menu),
+            "glyph": glyph_and_font_for(node_id, node, menu)[0],
+            "icon_font": glyph_and_font_for(node_id, node, menu)[1],
             "confirm": node_id in CONFIRM_IDS,
         })
     commands.extend(collect_provider_commands(menu))
@@ -963,7 +985,7 @@ def generate() -> dict:
             render_logo_tile(True, light)
             icon_pair = (str(dark), str(light))
         else:
-            icon_pair = icon_for_glyph(cmd["tint_key"], cmd["glyph"])
+            icon_pair = icon_for_glyph(cmd["tint_key"], cmd["glyph"], cmd.get("icon_font", ""))
 
         write_script(cmd, icon_pair, single_icon, script_name)
         written_scripts.add(script_name)
