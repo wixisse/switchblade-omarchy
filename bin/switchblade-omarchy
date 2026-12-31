@@ -96,12 +96,12 @@ notify() {
   fi
 }
 
-row="$(awk -F '\\t' -v id="$id" '$1 == id { print; found=1; exit } END { if (!found) exit 1 }' "$dir/actions.tsv")" || {
+row="$(awk -F '\t' -v id="$id" '$1 == id { print; found=1; exit } END { if (!found) exit 1 }' "$dir/actions.tsv")" || {
   notify "Unknown Omarchy action: $id"
   exit 1
 }
 
-IFS=$'\\t' read -r _id _kind label_b64 when_b64 _checked_b64 action_b64 <<< "$row"
+IFS=$'\t' read -r _id _kind label_b64 when_b64 _checked_b64 action_b64 <<< "$row"
 decode() { printf '%s' "$1" | base64 -d; }
 label="$(decode "$label_b64")"
 when="$(decode "$when_b64")"
@@ -122,7 +122,7 @@ fi
 logdir="${XDG_STATE_HOME:-$HOME/.local/state}/switchblade-omarchy"
 mkdir -p "$logdir"
 log="$logdir/actions.log"
-printf '[%s] %s (%s)\\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$id" "$label" >> "$log"
+printf '[%s] %s (%s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$id" "$label" >> "$log"
 
 # Detach: Switchblade captures stdout/stderr while many Omarchy actions open
 # terminals, TUIs, or long-running installers and must outlive the launch.
