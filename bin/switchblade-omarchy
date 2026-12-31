@@ -747,7 +747,16 @@ def render_logo_tile(light: bool, out_path: Path) -> bool:
             scale = min(box / logo.width, box / logo.height)
             nw, nh = max(1, int(logo.width * scale)), max(1, int(logo.height * scale))
             logo = logo.resize((nw, nh), Image.Resampling.LANCZOS)
-            tile.alpha_composite(logo, (int((S - nw) / 2), int((S - nh) / 2)))
+            # Recolour the mark in the same high-contrast ink as every other glyph
+            # instead of keeping its brand green, which bleeds into the green tile.
+            alpha = logo.getchannel("A")
+            logo_ink = (26, 38, 32) if light else (242, 250, 245)
+            tinted_logo = Image.new("RGBA", logo.size, logo_ink + (255,))
+            tinted_logo.putalpha(alpha)
+            shadow = Image.new("RGBA", logo.size, (0, 0, 0, 70))
+            shadow.putalpha(alpha.point(lambda a: a * 70 // 255))
+            tile.alpha_composite(shadow, (int((S - nw) / 2), int((S - nh) / 2) + SUPERSAMPLE))
+            tile.alpha_composite(tinted_logo, (int((S - nw) / 2), int((S - nh) / 2)))
             finish_tile(tile, out_path)
             return True
         except Exception:
