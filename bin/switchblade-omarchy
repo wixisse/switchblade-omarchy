@@ -683,12 +683,6 @@ def base_tile(tint: tuple[int, int, int], light: bool) -> tuple[Image.Image, int
     ImageDraw.Draw(mask).rounded_rectangle((margin, margin, S - margin - 1, S - margin - 1), radius=radius, fill=255)
     tile = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     tile.paste(grad, (0, 0), mask)
-    draw = ImageDraw.Draw(tile)
-    draw.rounded_rectangle((margin, margin, S - margin - 1, S - margin - 1), radius=radius,
-                           outline=(border[0], border[1], border[2], border_a), width=2 * SUPERSAMPLE)
-    inset = 5 * SUPERSAMPLE
-    draw.rounded_rectangle((margin + inset, margin + inset, S - margin - inset - 1, S - margin - inset - 1),
-                           radius=max(4, radius - inset), outline=rim, width=SUPERSAMPLE)
     return tile, S, margin, radius
 
 
@@ -847,9 +841,6 @@ def render_theme_swatch(colors: dict[str, str], tint: tuple[int, int, int], out_
         xs = x0 + i * (w + gap)
         draw.rounded_rectangle((xs, y0, xs + w, y1), radius=int(S * 0.022),
                                fill=(col[0], col[1], col[2], 255))
-    # Glass rim + border in theme foreground colour.
-    draw.rounded_rectangle((margin, margin, S - margin - 1, S - margin - 1), radius=radius,
-                           outline=(fg[0], fg[1], fg[2], 95), width=2 * SUPERSAMPLE)
     finish_tile(tile, out_path)
 
 
