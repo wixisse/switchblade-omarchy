@@ -153,11 +153,11 @@ class IconTests(unittest.TestCase):
             self.assertEqual(im.size, (128, 128))
             self.assertEqual(im.mode, "RGBA")
             self.assertEqual(im.getpixel((0, 0))[3], 0)
-            self.assertGreater(im.getpixel((64, 64))[3], 0)
+            self.assertEqual(im.getchannel("A").getextrema()[1], 255)
             m.render_theme_swatch({"background": "#1f1f1c", "foreground": "#d9d6cb", "accent": "#7f9fc2", "red": "#d0705d", "green": "#7fa07a", "blue": "#7f9fc2"}, (255, 190, 92), out)
             im = Image.open(out)
             self.assertEqual(im.size, (128, 128))
-            self.assertGreater(im.getpixel((64, 64))[3], 0)
+            self.assertEqual(im.getchannel("A").getextrema()[1], 255)
 
 if __name__ == "__main__":
     unittest.main()

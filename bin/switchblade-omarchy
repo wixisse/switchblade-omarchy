@@ -693,12 +693,15 @@ def finish_tile(tile: Image.Image, out_path: Path) -> None:
 
 
 def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_path: Path, icon_font: str = "") -> None:
-    tile, S, _margin, _radius = base_tile(tint, light)
+    # Standalone transparent glyph, like Switchblade's native icons: no tile
+    # background, no border, no colour tint.
+    S = ICON_SIZE * SUPERSAMPLE
+    tile = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     ink = (22, 26, 24) if light else (242, 246, 243)
     draw = ImageDraw.Draw(tile)
     glyph = clean_text(glyph)
     font_path, is_color = font_for_glyph(glyph, icon_font)
-    box = int(74 * SUPERSAMPLE)
+    box = int(100 * SUPERSAMPLE)
     if is_color:
         font = load_font(font_path, 109)
         tmp = Image.new("RGBA", (220, 220), (0, 0, 0, 0))
@@ -713,19 +716,12 @@ def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_p
             scale = min(box / crop.width, box / crop.height)
             nw, nh = max(1, int(crop.width * scale)), max(1, int(crop.height * scale))
             crop = crop.resize((nw, nh), Image.Resampling.LANCZOS)
-            # Keep every glyph in the same high-contrast ink as the vector ones:
-            # coloured emoji (channel dots, flags) were low contrast on tinted tiles.
             alpha = crop.getchannel("A")
-            shadow = Image.new("RGBA", crop.size, (0, 0, 0, 70))
-            shadow.putalpha(alpha.point(lambda a: a * 70 // 255))
             colored = Image.new("RGBA", crop.size, (ink[0], ink[1], ink[2], 255))
             colored.putalpha(alpha)
-            px = int((S - nw) / 2)
-            py = int((S - nh) / 2)
-            tile.alpha_composite(shadow, (px, py + SUPERSAMPLE))
-            tile.alpha_composite(colored, (px, py))
+            tile.alpha_composite(colored, (int((S - nw) / 2), int((S - nh) / 2)))
     else:
-        size = 96 * SUPERSAMPLE
+        size = 128 * SUPERSAMPLE
         while size > 10 * SUPERSAMPLE:
             font = load_font(font_path, size)
             bbox = draw.textbbox((0, 0), glyph, font=font)
@@ -738,31 +734,26 @@ def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_p
         w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
         x = (S - w) / 2 - bbox[0]
         y = (S - h) / 2 - bbox[1]
-        draw.text((x, y + SUPERSAMPLE), glyph, font=font, fill=(0, 0, 0, 70))
         draw.text((x, y), glyph, font=font, fill=(ink[0], ink[1], ink[2], 255))
     finish_tile(tile, out_path)
 
 
 def render_logo_tile(light: bool, out_path: Path) -> bool:
-    tile, S, _margin, _radius = base_tile(TINTS["menu"], light)
+    S = ICON_SIZE * SUPERSAMPLE
+    tile = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     logo_path = Path("/usr/share/omarchy/icon.png")
     if logo_path.is_file():
         try:
             logo = Image.open(logo_path).convert("RGBA")
-            box = int(78 * SUPERSAMPLE)
+            box = int(102 * SUPERSAMPLE)
             scale = min(box / logo.width, box / logo.height)
             nw, nh = max(1, int(logo.width * scale)), max(1, int(logo.height * scale))
             logo = logo.resize((nw, nh), Image.Resampling.LANCZOS)
-            # Recolour the mark in the same high-contrast ink as every other glyph
-            # instead of keeping its brand green, which bleeds into the green tile.
             alpha = logo.getchannel("A")
             logo_ink = (22, 26, 24) if light else (242, 246, 243)
-            tinted_logo = Image.new("RGBA", logo.size, logo_ink + (255,))
-            tinted_logo.putalpha(alpha)
-            shadow = Image.new("RGBA", logo.size, (0, 0, 0, 70))
-            shadow.putalpha(alpha.point(lambda a: a * 70 // 255))
-            tile.alpha_composite(shadow, (int((S - nw) / 2), int((S - nh) / 2) + SUPERSAMPLE))
-            tile.alpha_composite(tinted_logo, (int((S - nw) / 2), int((S - nh) / 2)))
+            tinted = Image.new("RGBA", logo.size, logo_ink + (255,))
+            tinted.putalpha(alpha)
+            tile.alpha_composite(tinted, (int((S - nw) / 2), int((S - nh) / 2)))
             finish_tile(tile, out_path)
             return True
         except Exception:
@@ -786,60 +777,28 @@ def load_theme_colors(path: Path | None) -> dict[str, str]:
 
 
 def render_theme_swatch(colors: dict[str, str], tint: tuple[int, int, int], out_path: Path) -> None:
-    """Rounded tile showing the theme's actual palette: background, accent and color strip."""
+    """Transparent palette strip previewing the theme's accent and ANSI colours."""
     S = ICON_SIZE * SUPERSAMPLE
-    margin = 2 * SUPERSAMPLE
-    radius = 27 * SUPERSAMPLE
-    bg = parse_hex(colors.get("background", "")) or mix((32, 36, 35), tint, 0.25)
-    bg2 = parse_hex(colors.get("dark_background", "")) or mix(bg, (0, 0, 0), 0.28)
-    fg = parse_hex(colors.get("foreground", "")) or (235, 242, 238)
+    tile = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(tile)
     accent = parse_hex(colors.get("accent", "")) or mix(tint, (255, 255, 255), 0.2)
     red = parse_hex(colors.get("red", "")) or accent
     yellow = parse_hex(colors.get("yellow", "")) or accent
     green = parse_hex(colors.get("green", "")) or accent
     blue = parse_hex(colors.get("blue", "")) or accent
     magenta = parse_hex(colors.get("magenta", "")) or accent
-
-    grad = Image.new("RGBA", (S, S))
-    px = grad.load()
-    for y in range(S):
-        col = mix(bg, bg2, y / max(1, S - 1))
-        for x in range(S):
-            px[x, y] = (col[0], col[1], col[2], 255)
-    mask = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((margin, margin, S - margin - 1, S - margin - 1), radius=radius, fill=255)
-    tile = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    tile.paste(grad, (0, 0), mask)
-
-    # Accent sun in the upper right + diagonal foreground slash for character.
-    disc = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    dd = ImageDraw.Draw(disc)
-    r = int(52 * SUPERSAMPLE)
-    cx, cy = int(S * 0.68), int(S * 0.34)
-    dd.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(accent[0], accent[1], accent[2], 255))
-    disc.putalpha(Image.composite(disc.getchannel("A"), Image.new("L", (S, S), 0), mask))
-    tile.alpha_composite(disc)
-
-    draw = ImageDraw.Draw(tile)
-    # Foreground wordmark bar, like a tiny window title.
-    bar_x0, bar_y0 = int(S * 0.14), int(S * 0.18)
-    draw.rounded_rectangle((bar_x0, bar_y0, bar_x0 + int(S * 0.30), bar_y0 + int(S * 0.065)),
-                           radius=int(S * 0.032), fill=(fg[0], fg[1], fg[2], 220))
-    draw.rounded_rectangle((bar_x0, bar_y0 + int(S * 0.10), bar_x0 + int(S * 0.19), bar_y0 + int(S * 0.155)),
-                           radius=int(S * 0.028), fill=(fg[0], fg[1], fg[2], 130))
-    # Bottom palette strip: six theme colours.
-    strip_h = int(S * 0.17)
-    y1 = S - margin - int(S * 0.075)
-    y0 = y1 - strip_h
-    cols = [red, yellow, green, blue, magenta, accent]
-    x0 = margin + int(S * 0.075)
-    x1 = S - margin - int(S * 0.075)
-    gap = int(S * 0.018)
-    total_w = x1 - x0 - gap * (len(cols) - 1)
-    w = total_w // len(cols)
+    cols = [accent, red, yellow, green, blue, magenta]
+    n = len(cols)
+    gap = int(S * 0.022)
+    bar_w = int(S * 0.105)
+    total = n * bar_w + (n - 1) * gap
+    x0 = (S - total) // 2
+    y0 = int(S * 0.16)
+    y1 = int(S * 0.84)
+    rad = int(S * 0.055)
     for i, col in enumerate(cols):
-        xs = x0 + i * (w + gap)
-        draw.rounded_rectangle((xs, y0, xs + w, y1), radius=int(S * 0.022),
+        xs = x0 + i * (bar_w + gap)
+        draw.rounded_rectangle((xs, y0, xs + bar_w, y1), radius=rad,
                                fill=(col[0], col[1], col[2], 255))
     finish_tile(tile, out_path)
 
