@@ -12,7 +12,7 @@ Every Omarchy menu entry becomes a searchable Switchblade command with its own c
 | --- | --- |
 | All Omarchy menu actions | 493 actions/routes generated from `omarchy-menu.jsonc` **plus your `~/.config/omarchy/extensions/*.jsonc`** |
 | Breadcrumbs and aliases | Every row gets a `Category › Submenu › Item` subtitle and aliases/ids/descriptions are searchable keywords |
-| Custom per-command icons | Category-tinted rounded glass tiles with each command's own Omarchy glyph, rendered into dark and light PNGs and wired through `@switchblade.icon` / `@switchblade.iconDark` |
+| Custom per-command icons | Neutral rounded glass tiles with each command's own Omarchy glyph in high-contrast white/dark ink, rendered into dark and light PNGs and wired through `@switchblade.icon` / `@switchblade.iconDark` |
 | Submenus and providers | Submenu rows open Omarchy's real menu at that route; fonts, kernels, languages, snapshots and power profiles are also enumerated as direct commands |
 | Hidden `when` items | The runner evaluates each Omarchy `when` condition at run time and shows a toast if the action is unavailable |
 | Confirmations | Shut Down, Restart, Log Out, Reboot to BIOS and Factory Reset use Switchblade's `needsConfirmation` flow |

@@ -655,20 +655,22 @@ def base_tile(tint: tuple[int, int, int], light: bool) -> tuple[Image.Image, int
     S = ICON_SIZE * SUPERSAMPLE
     margin = 2 * SUPERSAMPLE
     radius = 27 * SUPERSAMPLE
+    # Neutral Switchblade-style glass tiles: no category tint on the tile itself,
+    # just a soft grey glass square with a light rim and one neutral ink colour.
     if light:
-        top = mix((250, 252, 251), tint, 0.20)
-        bottom = mix((232, 237, 235), tint, 0.14)
-        border = mix(bottom, tint, 0.45)
-        border_a = 120
-        rim = (255, 255, 255, 120)
-        ink = mix((26, 32, 30), tint, 0.28)
+        top = (242, 244, 243)
+        bottom = (228, 231, 230)
+        border = (150, 158, 154)
+        border_a = 145
+        rim = (255, 255, 255, 150)
+        ink = (22, 26, 24)
     else:
-        top = mix((42, 47, 45), tint, 0.30)
-        bottom = mix((22, 26, 25), tint, 0.14)
-        border = mix(top, (255, 255, 255), 0.34)
-        border_a = 96
+        top = (66, 69, 67)
+        bottom = (47, 50, 48)
+        border = (128, 135, 130)
+        border_a = 150
         rim = (255, 255, 255, 26)
-        ink = mix((244, 249, 246), tint, 0.07)
+        ink = (242, 246, 243)
     grad = Image.new("RGBA", (S, S))
     px = grad.load()
     for y in range(S):
@@ -698,7 +700,7 @@ def finish_tile(tile: Image.Image, out_path: Path) -> None:
 
 def render_glyph_tile(glyph: str, tint: tuple[int, int, int], light: bool, out_path: Path, icon_font: str = "") -> None:
     tile, S, _margin, _radius = base_tile(tint, light)
-    ink = mix((18, 24, 21), tint, 0.10) if light else mix((246, 251, 248), tint, 0.04)
+    ink = (22, 26, 24) if light else (242, 246, 243)
     draw = ImageDraw.Draw(tile)
     glyph = clean_text(glyph)
     font_path, is_color = font_for_glyph(glyph, icon_font)
@@ -760,7 +762,7 @@ def render_logo_tile(light: bool, out_path: Path) -> bool:
             # Recolour the mark in the same high-contrast ink as every other glyph
             # instead of keeping its brand green, which bleeds into the green tile.
             alpha = logo.getchannel("A")
-            logo_ink = (26, 38, 32) if light else (242, 250, 245)
+            logo_ink = (22, 26, 24) if light else (242, 246, 243)
             tinted_logo = Image.new("RGBA", logo.size, logo_ink + (255,))
             tinted_logo.putalpha(alpha)
             shadow = Image.new("RGBA", logo.size, (0, 0, 0, 70))
