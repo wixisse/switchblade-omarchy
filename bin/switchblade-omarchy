@@ -85,9 +85,9 @@ RUNNER = r'''#!/usr/bin/env bash
 # Usage: run <action-id> [action|menu]
 set -uo pipefail
 
-dir="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
-id="\${1:-}"
-mode="\${2:-action}"
+dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+id="${1:-}"
+mode="${2:-action}"
 [[ -n $id ]] || exit 2
 
 notify() {
@@ -119,7 +119,7 @@ if [[ $mode == menu ]]; then
   exec omarchy menu summon "$id"
 fi
 
-logdir="\${XDG_STATE_HOME:-$HOME/.local/state}/switchblade-omarchy"
+logdir="${XDG_STATE_HOME:-$HOME/.local/state}/switchblade-omarchy"
 mkdir -p "$logdir"
 log="$logdir/actions.log"
 printf '[%s] %s (%s)\\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$id" "$label" >> "$log"
