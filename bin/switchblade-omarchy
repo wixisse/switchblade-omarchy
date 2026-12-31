@@ -40,6 +40,9 @@ CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
 DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local" / "share"))
 STATE_HOME = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local" / "state"))
 MENU_DEFAULT = Path(os.environ.get("OMARCHY_MENU", "/usr/share/omarchy/default/omarchy/omarchy-menu.jsonc"))
+OMARCHY_LAUNCHER_HIDES = Path(os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")) / "default" / "omarchy" / "launcher.hides"
+USER_APPS_DIR = DATA_HOME / "applications"
+HIDE_MARKER = "# Managed by switchblade-omarchy (Omarchy launcher.hides)"
 USER_EXT_DIR = CONFIG_HOME / "omarchy" / "extensions"
 SWITCHBLADE_SCRIPTS_DIR = CONFIG_HOME / "switchblade" / "scripts"
 DATA_DIR = DATA_HOME / "switchblade-omarchy"
@@ -1015,6 +1018,79 @@ def generate() -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Omarchy launcher.hides -> Switchblade app hiding
+# ---------------------------------------------------------------------------
+
+
+def sync_launcher_hides() -> tuple[int, int]:
+    """Hide the apps Omarchy's launcher hides from Switchblade too.
+
+    Omarchy keeps its own hide list in launcher.hides (desktop-file ids that
+    are not NoDisplay/Hidden in their .desktop files). Switchblade only honors
+    .desktop Hidden/NoDisplay, so write minimal ~/.local/share/applications
+    overrides with Hidden=true for exactly those ids. Existing user .desktop
+    files are never overwritten; files this function wrote carry HIDE_MARKER
+    and are removed when an id leaves Omarchy's list.
+    """
+    if not OMARCHY_LAUNCHER_HIDES.is_file():
+        return 0, 0
+    try:
+        lines = OMARCHY_LAUNCHER_HIDES.read_text(encoding="utf-8").splitlines()
+    except Exception:
+        return 0, 0
+    ids: list[str] = []
+    for line in lines:
+        item = line.split("#", 1)[0].strip()
+        if not item or not re.fullmatch(r"[A-Za-z0-9_.+-]+", item):
+            continue
+        if item not in ids:
+            ids.append(item)
+    desired = set(ids)
+    USER_APPS_DIR.mkdir(parents=True, exist_ok=True)
+    removed = 0
+    for child in list(USER_APPS_DIR.glob("*.desktop")):
+        try:
+            head = child.read_text(encoding="utf-8", errors="ignore")[:300]
+        except Exception:
+            continue
+        if HIDE_MARKER in head and child.stem not in desired:
+            child.unlink()
+            removed += 1
+    system_dirs = [
+        Path("/usr/local/share/applications"),
+        Path("/usr/share/applications"),
+        Path("/var/lib/flatpak/exports/share/applications"),
+    ]
+    changed = 0
+    for app_id in ids:
+        target = USER_APPS_DIR / f"{app_id}.desktop"
+        if target.exists():
+            try:
+                head = target.read_text(encoding="utf-8", errors="ignore")[:300]
+            except Exception:
+                continue
+            if HIDE_MARKER not in head:
+                continue  # the user's own desktop entry wins
+        elif not any((d / f"{app_id}.desktop").is_file() for d in system_dirs):
+            continue
+        content = (
+            f"{HIDE_MARKER}\n"
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            f"Name={app_id}\n"
+            "Hidden=true\n"
+        )
+        try:
+            current = target.read_text(encoding="utf-8", errors="ignore") if target.exists() else None
+        except Exception:
+            current = None
+        if current != content:
+            target.write_text(content, encoding="utf-8")
+            changed += 1
+    return changed, removed
+
+
+# ---------------------------------------------------------------------------
 # CLI commands
 # ---------------------------------------------------------------------------
 
@@ -1040,14 +1116,18 @@ def reload_scripts_if_running() -> bool:
     except Exception:
         return False
     out = switchblade_cmd("ctl", "run", "cmd:reload_scripts")
+    switchblade_cmd("ctl", "run", "cmd:reload_apps")
     return bool(out and out.returncode == 0)
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
     meta = generate()
+    hidden_changed, hidden_removed = sync_launcher_hides()
     for pack, counts in meta["packs"].items():
         print(f"{pack}: {counts['actions']} actions, {counts['menus']} menu routes")
     print(f"Generated {meta['commands']} Switchblade commands and icons in {DATA_DIR}.")
+    if hidden_changed or hidden_removed:
+        print(f"Synced Omarchy launcher.hides: {hidden_changed} app override(s) written, {hidden_removed} removed.")
     if reload_scripts_if_running():
         print("Reloaded Scripts in the running Switchblade instance.")
     else:
